@@ -1,0 +1,574 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isGroupMember(groupId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+
+    function isGroupOwner(groupId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list && listVal.size() <= maxItems &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 80));
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['displayName', 'handle', 'photoURL', 'bio', 'updatedAt']) &&
+        data.keys().hasOnly(['displayName', 'handle', 'photoURL', 'bio', 'updatedAt']) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40 && data.handle.matches('^[a-zA-Z0-9_.\\-]+$') &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.bio is string && data.bio.size() <= 240 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidUserPrivateAccount(data) {
+      return data.keys().hasAll(['email', 'privateDnsResolver', 'notificationsEnabled', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'privateDnsResolver', 'notificationsEnabled', 'updatedAt']) &&
+        data.email is string && data.email.size() <= 160 &&
+        data.privateDnsResolver is string && data.privateDnsResolver.size() <= 120 &&
+        data.notificationsEnabled is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidUserGroupRef(data, groupId) {
+      return data.keys().hasAll(['groupId', 'groupName', 'role', 'joinedAt']) &&
+        data.keys().hasOnly(['groupId', 'groupName', 'role', 'joinedAt']) &&
+        data.groupId == groupId && isValidId(data.groupId) &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
+        data.role in ['owner', 'member'] &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidUserFavorite(data, memoryId) {
+      return data.keys().hasAll(['memoryId', 'groupId', 'title', 'mediaUrl', 'capturedDate', 'savedAt']) &&
+        data.keys().hasOnly(['memoryId', 'groupId', 'title', 'mediaUrl', 'capturedDate', 'savedAt']) &&
+        data.memoryId == memoryId && isValidId(data.memoryId) &&
+        isValidId(data.groupId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 250000 &&
+        data.capturedDate is string && data.capturedDate.size() == 10 && data.capturedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.savedAt == request.time;
+    }
+
+    function isValidGroup(data) {
+      return data.keys().hasAll([
+          'name', 'description', 'coverImage', 'ownerId', 'inviteCode',
+          'privateDnsHost', 'dnsVerified', 'memberCount', 'memoryCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'description', 'coverImage', 'ownerId', 'inviteCode',
+          'privateDnsHost', 'dnsVerified', 'memberCount', 'memoryCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.coverImage is string && data.coverImage.size() <= 500 &&
+        isValidId(data.ownerId) &&
+        data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 32 && data.inviteCode.matches('^[A-Z0-9\\-]+$') &&
+        data.privateDnsHost is string && data.privateDnsHost.size() <= 120 &&
+        data.dnsVerified is bool &&
+        data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 500 &&
+        data.memoryCount is int && data.memoryCount >= 0 && data.memoryCount <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGroupInvite(data) {
+      return data.keys().hasAll(['groupId', 'groupName', 'createdBy', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['groupId', 'groupName', 'createdBy', 'active', 'createdAt']) &&
+        isValidId(data.groupId) &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
+        isValidId(data.createdBy) &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGroupMember(data, memberId) {
+      return data.keys().hasAll(['userId', 'displayName', 'photoURL', 'role', 'inviteCode', 'joinedAt']) &&
+        data.keys().hasOnly(['userId', 'displayName', 'photoURL', 'role', 'inviteCode', 'joinedAt']) &&
+        data.userId == memberId && isValidId(data.userId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.role in ['owner', 'member'] &&
+        data.inviteCode is string && data.inviteCode.size() <= 32 &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidAlbum(data, groupId) {
+      return data.keys().hasAll(['groupId', 'title', 'description', 'category', 'coverImage', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['groupId', 'title', 'description', 'category', 'coverImage', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.groupId == groupId && isValidId(data.groupId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.category in ['trip', 'party', 'birthday', 'college', 'everyday', 'ai-curated'] &&
+        data.coverImage is string && data.coverImage.size() <= 500 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMemory(data, groupId) {
+      return data.keys().hasAll([
+          'groupId', 'albumId', 'albumTitle', 'authorId', 'authorName', 'authorAvatar',
+          'mediaUrl', 'mediaType', 'aspectRatio', 'title', 'caption', 'location',
+          'capturedDate', 'monthDay', 'year', 'tags', 'taggedFriends',
+          'reactionCount', 'commentCount', 'isThrowbackShared', 'aiCaptionGenerated',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId', 'albumId', 'albumTitle', 'authorId', 'authorName', 'authorAvatar',
+          'mediaUrl', 'mediaType', 'aspectRatio', 'title', 'caption', 'location',
+          'capturedDate', 'monthDay', 'year', 'tags', 'taggedFriends',
+          'reactionCount', 'commentCount', 'isThrowbackShared', 'aiCaptionGenerated',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.groupId == groupId && isValidId(data.groupId) &&
+        data.albumId is string && data.albumId.size() <= 128 &&
+        data.albumTitle is string && data.albumTitle.size() <= 80 &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorAvatar is string && data.authorAvatar.size() <= 500 &&
+        data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 250000 &&
+        data.mediaType in ['photo', 'video'] &&
+        data.aspectRatio in ['landscape', 'portrait', 'square'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.caption is string && data.caption.size() <= 1000 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.capturedDate is string && data.capturedDate.size() == 10 && data.capturedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.monthDay is string && data.monthDay.size() == 5 && data.monthDay.matches('^[0-9]{2}-[0-9]{2}$') &&
+        data.year is int && data.year >= 1970 && data.year <= 2100 &&
+        isValidStringList(data.tags, 10) &&
+        isValidStringList(data.taggedFriends, 10) &&
+        data.reactionCount is int && data.reactionCount >= 0 && data.reactionCount <= 100000 &&
+        data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 100000 &&
+        data.isThrowbackShared is bool &&
+        data.aiCaptionGenerated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMemoryComment(data, memoryId) {
+      return data.keys().hasAll(['memoryId', 'authorId', 'authorName', 'text', 'isReminisce', 'createdAt']) &&
+        data.keys().hasOnly(['memoryId', 'authorId', 'authorName', 'text', 'isReminisce', 'createdAt']) &&
+        data.memoryId == memoryId && isValidId(data.memoryId) &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.isReminisce is bool &&
+        data.createdAt == request.time;
+    }
+
+    function isValidMemoryReaction(data, userId) {
+      return data.keys().hasAll(['userId', 'userName', 'emoji', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'emoji', 'createdAt']) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.emoji in ['heart', 'laugh', 'sparkle', 'nostalgia', 'toast'] &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSecretCollection(data, groupId) {
+      return data.keys().hasAll([
+          'groupId', 'title', 'recipientName', 'recipientUserId', 'occasion',
+          'revealDate', 'isRevealed', 'coverImage', 'notePrompt', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId', 'title', 'recipientName', 'recipientUserId', 'occasion',
+          'revealDate', 'isRevealed', 'coverImage', 'notePrompt', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.groupId == groupId && isValidId(data.groupId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 80 &&
+        data.recipientUserId is string && data.recipientUserId.size() <= 128 &&
+        data.occasion in ['birthday', 'anniversary', 'graduation', 'farewell', 'surprise'] &&
+        data.revealDate is string && data.revealDate.size() == 10 && data.revealDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.isRevealed is bool &&
+        data.coverImage is string && data.coverImage.size() <= 500 &&
+        data.notePrompt is string && data.notePrompt.size() <= 240 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSecretEntry(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'message', 'mediaUrl', 'createdAt']) &&
+        data.keys().hasOnly(['authorId', 'authorName', 'message', 'mediaUrl', 'createdAt']) &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 600 &&
+        data.mediaUrl is string && data.mediaUrl.size() <= 250000 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidRecap(data, groupId) {
+      return data.keys().hasAll([
+          'groupId', 'periodType', 'periodLabel', 'title', 'subtitle',
+          'narrative', 'highlightMemoryIds', 'topQuote', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId', 'periodType', 'periodLabel', 'title', 'subtitle',
+          'narrative', 'highlightMemoryIds', 'topQuote', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.groupId == groupId && isValidId(data.groupId) &&
+        data.periodType in ['weekly', 'monthly', 'yearly', 'wrapped'] &&
+        data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() <= 240 &&
+        data.narrative is string && data.narrative.size() >= 1 && data.narrative.size() <= 3000 &&
+        isValidStringList(data.highlightMemoryIds, 12) &&
+        data.topQuote is string && data.topQuote.size() <= 240 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGroupIntegration(data, groupId) {
+      return data.keys().hasAll([
+          'groupId', 'type', 'name', 'endpoint', 'dnsHostname',
+          'dnsRecordType', 'dnsRecordValue', 'enabled', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId', 'type', 'name', 'endpoint', 'dnsHostname',
+          'dnsRecordType', 'dnsRecordValue', 'enabled', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.groupId == groupId && isValidId(data.groupId) &&
+        data.type in ['private_dns', 'webhook', 'calendar_ics', 'backup_vault'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.endpoint is string && data.endpoint.size() <= 300 &&
+        data.dnsHostname is string && data.dnsHostname.size() <= 120 &&
+        data.dnsRecordType in ['CNAME', 'TXT', 'A', 'SRV', 'NONE'] &&
+        data.dnsRecordValue is string && data.dnsRecordValue.size() <= 240 &&
+        data.enabled is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // ==================== USERS & ISOLATED PII ====================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming());
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'photoURL', 'bio', 'updatedAt']);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if false;
+        allow create: if isVerified() && isOwner(userId) && isValidId(docId) && isValidUserPrivateAccount(incoming());
+        allow update: if isVerified() && isOwner(userId) && isValidId(docId) && isValidUserPrivateAccount(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'privateDnsResolver', 'notificationsEnabled', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /groupRefs/{groupId} {
+        allow get: if isOwner(userId) && isValidId(groupId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified() && isOwner(userId) && isValidId(groupId) &&
+          isValidUserGroupRef(incoming(), groupId) &&
+          incoming().joinedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(userId));
+        allow update: if isVerified() && isOwner(userId) && isValidId(groupId) &&
+          isValidUserGroupRef(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().role == existing().role &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['groupName']);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(groupId);
+      }
+
+      match /favorites/{memoryId} {
+        allow get: if isOwner(userId) && isValidId(memoryId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified() && isOwner(userId) && isValidId(memoryId) &&
+          isValidUserFavorite(incoming(), memoryId) &&
+          isGroupMember(incoming().groupId);
+        allow update: if false;
+        allow delete: if isVerified() && isOwner(userId) && isValidId(memoryId);
+      }
+    }
+
+    // ==================== DIRECT INVITE TICKETS ====================
+    match /groupInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(inviteCode) &&
+        isValidGroupInvite(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/groups/$(incoming().groupId)) &&
+        getAfter(/databases/$(database)/documents/groups/$(incoming().groupId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified() && isValidId(inviteCode) &&
+        isValidGroupInvite(incoming()) &&
+        incoming().groupId == existing().groupId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        isGroupOwner(existing().groupId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['active', 'groupName']);
+      allow delete: if isVerified() && isValidId(inviteCode) && isGroupOwner(existing().groupId);
+    }
+
+    // ==================== PRIVATE FRIEND GROUPS ====================
+    match /groups/{groupId} {
+      allow get: if isValidId(groupId) && isGroupMember(groupId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(groupId) &&
+        isValidGroup(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberCount == 1 &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+      allow update: if isVerified() && isValidId(groupId) &&
+        isValidGroup(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+          // Action: Owner updates group profile / DNS settings / invite code
+          (isGroupOwner(groupId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverImage', 'inviteCode', 'privateDnsHost', 'dnsVerified', 'updatedAt'])) ||
+          // Action: Member increments/decrements memoryCount on upload or delete
+          (isGroupMember(groupId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memoryCount', 'updatedAt'])) ||
+          // Action: New member joins and updates memberCount
+          (existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+            incoming().memberCount == existing().memberCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(groupId) && isGroupOwner(groupId);
+
+      // ---------- Group Members ----------
+      match /members/{memberId} {
+        allow get: if isValidId(groupId) && isValidId(memberId) && isGroupMember(groupId);
+        allow list: if isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerified() && isValidId(groupId) && isValidId(memberId) &&
+          memberId == request.auth.uid &&
+          isValidGroupMember(incoming(), memberId) &&
+          incoming().joinedAt == request.time && (
+            // Branch 1: Group creator bootstrapping themselves as owner atomically with group creation
+            (incoming().role == 'owner' &&
+              existsAfter(/databases/$(database)/documents/groups/$(groupId)) &&
+              getAfter(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid) ||
+            // Branch 2: Invited friend joining as member using active invite ticket
+            (incoming().role == 'member' &&
+              incoming().inviteCode.size() >= 6 &&
+              exists(/databases/$(database)/documents/groupInvites/$(incoming().inviteCode)) &&
+              get(/databases/$(database)/documents/groupInvites/$(incoming().inviteCode)).data.groupId == groupId &&
+              get(/databases/$(database)/documents/groupInvites/$(incoming().inviteCode)).data.active == true)
+          );
+        allow update: if isVerified() && isValidId(groupId) && isValidId(memberId) &&
+          isValidGroupMember(incoming(), memberId) &&
+          memberId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().role == existing().role &&
+          incoming().inviteCode == existing().inviteCode &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL']);
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(memberId) &&
+          (memberId == request.auth.uid || isGroupOwner(groupId));
+      }
+
+      // ---------- Shared Albums ----------
+      match /albums/{albumId} {
+        allow get: if isValidId(groupId) && isValidId(albumId) && isGroupMember(groupId);
+        allow list: if isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerified() && isValidId(groupId) && isValidId(albumId) &&
+          isValidAlbum(incoming(), groupId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isGroupMember(groupId);
+        allow update: if isVerified() && isValidId(groupId) && isValidId(albumId) &&
+          isValidAlbum(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          isGroupMember(groupId) &&
+          (existing().createdBy == request.auth.uid || isGroupOwner(groupId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'coverImage', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(albumId) &&
+          isGroupMember(groupId) &&
+          (existing().createdBy == request.auth.uid || isGroupOwner(groupId));
+      }
+
+      // ---------- Memories (Photos & Videos) ----------
+      match /memories/{memoryId} {
+        allow get: if isValidId(groupId) && isValidId(memoryId) && isGroupMember(groupId);
+        allow list: if isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerified() && isValidId(groupId) && isValidId(memoryId) &&
+          isValidMemory(incoming(), groupId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isGroupMember(groupId);
+        allow update: if isVerified() && isValidId(groupId) && isValidId(memoryId) &&
+          isValidMemory(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          isGroupMember(groupId) && (
+            // Action 1: Author or group owner edits memory details / AI caption / album assignment
+            ((existing().authorId == request.auth.uid || isGroupOwner(groupId)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'caption', 'location', 'albumId', 'albumTitle', 'tags', 'taggedFriends', 'aiCaptionGenerated', 'updatedAt'
+              ])) ||
+            // Action 2: Any group member updates reactionCount, commentCount, or shares an On This Day throwback
+            (incoming().diff(existing()).affectedKeys().hasOnly(['reactionCount', 'commentCount', 'isThrowbackShared', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(memoryId) &&
+          isGroupMember(groupId) &&
+          (existing().authorId == request.auth.uid || isGroupOwner(groupId));
+
+        // Comments & Reminisce Notes
+        match /comments/{commentId} {
+          allow get: if isValidId(groupId) && isValidId(memoryId) && isValidId(commentId) && isGroupMember(groupId);
+          allow list: if isValidId(groupId) && isValidId(memoryId) && isGroupMember(groupId);
+          allow create: if isVerified() && isValidId(groupId) && isValidId(memoryId) && isValidId(commentId) &&
+            isValidMemoryComment(incoming(), memoryId) &&
+            incoming().authorId == request.auth.uid &&
+            isGroupMember(groupId) &&
+            exists(/databases/$(database)/documents/groups/$(groupId)/memories/$(memoryId));
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(groupId) && isValidId(memoryId) && isValidId(commentId) &&
+            isGroupMember(groupId) &&
+            (existing().authorId == request.auth.uid || isGroupOwner(groupId));
+        }
+
+        // Reactions
+        match /reactions/{userId} {
+          allow get: if isValidId(groupId) && isValidId(memoryId) && isValidId(userId) && isGroupMember(groupId);
+          allow list: if isValidId(groupId) && isValidId(memoryId) && isGroupMember(groupId);
+          allow create: if isVerified() && isValidId(groupId) && isValidId(memoryId) && isValidId(userId) &&
+            userId == request.auth.uid &&
+            isValidMemoryReaction(incoming(), userId) &&
+            isGroupMember(groupId) &&
+            exists(/databases/$(database)/documents/groups/$(groupId)/memories/$(memoryId));
+          allow update: if isVerified() && isValidId(groupId) && isValidId(memoryId) && isValidId(userId) &&
+            userId == request.auth.uid &&
+            isValidMemoryReaction(incoming(), userId) &&
+            incoming().userId == existing().userId &&
+            isGroupMember(groupId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['emoji', 'createdAt']);
+          allow delete: if isVerified() && isValidId(groupId) && isValidId(memoryId) && isValidId(userId) &&
+            userId == request.auth.uid &&
+            isGroupMember(groupId);
+        }
+      }
+
+      // ---------- Secret Memories (Hidden from Recipient Until Revealed) ----------
+      match /secretCollections/{collectionId} {
+        allow get: if isValidId(groupId) && isValidId(collectionId) && isGroupMember(groupId) &&
+          (existing().isRevealed == true || existing().recipientUserId != request.auth.uid);
+        allow list: if isValidId(groupId) && isGroupMember(groupId) &&
+          (resource.data.isRevealed == true || resource.data.recipientUserId != request.auth.uid);
+        allow create: if isVerified() && isValidId(groupId) && isValidId(collectionId) &&
+          isValidSecretCollection(incoming(), groupId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isGroupMember(groupId);
+        allow update: if isVerified() && isValidId(groupId) && isValidId(collectionId) &&
+          isValidSecretCollection(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          isGroupMember(groupId) &&
+          (existing().createdBy == request.auth.uid || isGroupOwner(groupId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'revealDate', 'isRevealed', 'notePrompt', 'coverImage', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(collectionId) &&
+          isGroupMember(groupId) &&
+          (existing().createdBy == request.auth.uid || isGroupOwner(groupId));
+
+        match /entries/{entryId} {
+          allow get: if isValidId(groupId) && isValidId(collectionId) && isValidId(entryId) && isGroupMember(groupId) &&
+            (get(/databases/$(database)/documents/groups/$(groupId)/secretCollections/$(collectionId)).data.isRevealed == true ||
+             get(/databases/$(database)/documents/groups/$(groupId)/secretCollections/$(collectionId)).data.recipientUserId != request.auth.uid);
+          allow list: if isValidId(groupId) && isValidId(collectionId) && isGroupMember(groupId) &&
+            (get(/databases/$(database)/documents/groups/$(groupId)/secretCollections/$(collectionId)).data.isRevealed == true ||
+             get(/databases/$(database)/documents/groups/$(groupId)/secretCollections/$(collectionId)).data.recipientUserId != request.auth.uid);
+          allow create: if isVerified() && isValidId(groupId) && isValidId(collectionId) && isValidId(entryId) &&
+            isValidSecretEntry(incoming()) &&
+            incoming().authorId == request.auth.uid &&
+            isGroupMember(groupId) &&
+            exists(/databases/$(database)/documents/groups/$(groupId)/secretCollections/$(collectionId));
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(groupId) && isValidId(collectionId) && isValidId(entryId) &&
+            isGroupMember(groupId) &&
+            (existing().authorId == request.auth.uid || isGroupOwner(groupId));
+        }
+      }
+
+      // ---------- Editable AI Recaps & Friendship Wrapped ----------
+      match /recaps/{recapId} {
+        allow get: if isValidId(groupId) && isValidId(recapId) && isGroupMember(groupId);
+        allow list: if isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerified() && isValidId(groupId) && isValidId(recapId) &&
+          isValidRecap(incoming(), groupId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isGroupMember(groupId);
+        allow update: if isVerified() && isValidId(groupId) && isValidId(recapId) &&
+          isValidRecap(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          isGroupMember(groupId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'narrative', 'highlightMemoryIds', 'topQuote', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(recapId) &&
+          isGroupMember(groupId) &&
+          (existing().createdBy == request.auth.uid || isGroupOwner(groupId));
+      }
+
+      // ---------- Private DNS & Integrations ----------
+      match /integrations/{integrationId} {
+        allow get: if isValidId(groupId) && isValidId(integrationId) && isGroupMember(groupId);
+        allow list: if isValidId(groupId) && isGroupMember(groupId);
+        allow create: if isVerified() && isValidId(groupId) && isValidId(integrationId) &&
+          isValidGroupIntegration(incoming(), groupId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isGroupOwner(groupId);
+        allow update: if isVerified() && isValidId(groupId) && isValidId(integrationId) &&
+          isValidGroupIntegration(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          isGroupOwner(groupId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'endpoint', 'dnsHostname', 'dnsRecordType', 'dnsRecordValue', 'enabled', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(integrationId) && isGroupOwner(groupId);
+      }
+    }
+  }
+}

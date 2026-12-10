@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MEMORYLANE — Private Digital Scrapbook for Friends</title>
+    <meta
+      name="description"
+      content="A private digital scrapbook where close friend circles share photos, relive On This Day throwbacks, craft secret birthday collections, and celebrate Friendship Wrapped recaps."
+    />
+    <meta property="og:title" content="MEMORYLANE — Private Digital Scrapbook for Friends" />
+    <meta
+      property="og:description"
+      content="A private digital scrapbook where close friend circles share photos, relive On This Day throwbacks, craft secret birthday collections, and celebrate Friendship Wrapped recaps."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('memorylane-theme');
+          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = saved ? saved === 'dark' : prefersDark;
+          if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#FAF8F4] dark:bg-[#0D0D11] text-[#111114] dark:text-[#F5F3EE] antialiased selection:bg-[#E7E1F2] dark:selection:bg-[#352C4D] selection:text-[#111114] dark:selection:text-white transition-colors duration-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

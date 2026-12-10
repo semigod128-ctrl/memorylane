@@ -1,0 +1,6 @@
+{
+  "name": "MEMORYLANE",
+  "description": "A private digital scrapbook where close friend circles share photos, relive On This Day throwbacks, craft secret birthday collections, and celebrate Friendship Wrapped recaps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

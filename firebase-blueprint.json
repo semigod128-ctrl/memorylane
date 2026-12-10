@@ -1,0 +1,313 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe member profile without PII.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "handle": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "handle", "photoURL", "bio", "updatedAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Isolated PII and private account preferences readable only by the owner.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "privateDnsResolver": { "type": "string", "maxLength": 120 },
+        "notificationsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "privateDnsResolver", "notificationsEnabled", "updatedAt"]
+    },
+    "UserGroupRef": {
+      "title": "UserGroupRef",
+      "description": "Index document pointing to a private group the user belongs to.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "role", "joinedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Saved favorite memory reference for a user.",
+      "type": "object",
+      "properties": {
+        "memoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "capturedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memoryId", "groupId", "title", "mediaUrl", "capturedDate", "savedAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "Private invite-only friend circle.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "privateDnsHost": { "type": "string", "maxLength": 120 },
+        "dnsVerified": { "type": "boolean" },
+        "memberCount": { "type": "integer" },
+        "memoryCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "coverImage", "ownerId", "inviteCode", "privateDnsHost", "dnsVerified", "memberCount", "memoryCount", "createdAt", "updatedAt"]
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "Direct-lookup invitation ticket keyed by secret invite code.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "createdBy", "active", "createdAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Authoritative membership record in a private friend group.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "inviteCode": { "type": "string", "maxLength": 32 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "photoURL", "role", "inviteCode", "joinedAt"]
+    },
+    "Album": {
+      "title": "Album",
+      "description": "Shared event or thematic album inside a group.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "enum": ["trip", "party", "birthday", "college", "everyday", "ai-curated"] },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "title", "description", "category", "coverImage", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Shared photo or video memory inside a private group.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "albumId": { "type": "string", "maxLength": 128 },
+        "albumTitle": { "type": "string", "maxLength": 80 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "mediaType": { "type": "string", "enum": ["photo", "video"] },
+        "aspectRatio": { "type": "string", "enum": ["landscape", "portrait", "square"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "caption": { "type": "string", "maxLength": 1000 },
+        "location": { "type": "string", "maxLength": 120 },
+        "capturedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "monthDay": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^[0-9]{2}-[0-9]{2}$" },
+        "year": { "type": "integer" },
+        "tags": { "type": "array" },
+        "taggedFriends": { "type": "array" },
+        "reactionCount": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "isThrowbackShared": { "type": "boolean" },
+        "aiCaptionGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "groupId", "albumId", "albumTitle", "authorId", "authorName", "authorAvatar",
+        "mediaUrl", "mediaType", "aspectRatio", "title", "caption", "location",
+        "capturedDate", "monthDay", "year", "tags", "taggedFriends",
+        "reactionCount", "commentCount", "isThrowbackShared", "aiCaptionGenerated",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "MemoryComment": {
+      "title": "MemoryComment",
+      "description": "Comment or On This Day reminisce note on a memory.",
+      "type": "object",
+      "properties": {
+        "memoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isReminisce": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memoryId", "authorId", "authorName", "text", "isReminisce", "createdAt"]
+    },
+    "MemoryReaction": {
+      "title": "MemoryReaction",
+      "description": "Per-user reaction document on a memory.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "emoji": { "type": "string", "enum": ["heart", "laugh", "sparkle", "nostalgia", "toast"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "emoji", "createdAt"]
+    },
+    "SecretCollection": {
+      "title": "SecretCollection",
+      "description": "Surprise birthday or milestone photo collection hidden from the recipient until revealed.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "recipientUserId": { "type": "string", "maxLength": 128 },
+        "occasion": { "type": "string", "enum": ["birthday", "anniversary", "graduation", "farewell", "surprise"] },
+        "revealDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "isRevealed": { "type": "boolean" },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "notePrompt": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "title", "recipientName", "recipientUserId", "occasion", "revealDate", "isRevealed", "coverImage", "notePrompt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SecretEntry": {
+      "title": "SecretEntry",
+      "description": "Photo and note contributed to a secret surprise collection.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "mediaUrl": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "message", "mediaUrl", "createdAt"]
+    },
+    "Recap": {
+      "title": "Recap",
+      "description": "Editable AI-generated weekly, monthly, yearly, or Friendship Wrapped story.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "periodType": { "type": "string", "enum": ["weekly", "monthly", "yearly", "wrapped"] },
+        "periodLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "narrative": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "highlightMemoryIds": { "type": "array" },
+        "topQuote": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "periodType", "periodLabel", "title", "subtitle", "narrative", "highlightMemoryIds", "topQuote", "createdBy", "createdAt", "updatedAt"]
+    },
+    "GroupIntegration": {
+      "title": "GroupIntegration",
+      "description": "Private DNS, webhook, calendar ICS, and backup vault configuration for a circle.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["private_dns", "webhook", "calendar_ics", "backup_vault"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "endpoint": { "type": "string", "maxLength": 300 },
+        "dnsHostname": { "type": "string", "maxLength": 120 },
+        "dnsRecordType": { "type": "string", "enum": ["CNAME", "TXT", "A", "SRV", "NONE"] },
+        "dnsRecordValue": { "type": "string", "maxLength": 240 },
+        "enabled": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "type", "name", "endpoint", "dnsHostname", "dnsRecordType", "dnsRecordValue", "enabled", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe user profile display info without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Strictly owner-only private PII and DNS preferences."
+    },
+    "/users/{userId}/groupRefs/{groupId}": {
+      "schema": { "$ref": "#/entities/UserGroupRef" },
+      "description": "Owner-only index of private groups the user belongs to."
+    },
+    "/users/{userId}/favorites/{memoryId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "Owner-only saved favorite memories."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Private friend circles accessible exclusively to members."
+    },
+    "/groupInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/GroupInvite" },
+      "description": "Direct-lookup invitation codes for joining private groups."
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Authoritative group membership subcollection."
+    },
+    "/groups/{groupId}/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/Album" },
+      "description": "Shared albums inside a private group."
+    },
+    "/groups/{groupId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/Memory" },
+      "description": "Shared photos and videos indexed with capturedDate and monthDay for On This Day."
+    },
+    "/groups/{groupId}/memories/{memoryId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/MemoryComment" },
+      "description": "Comments and On This Day reminisce notes on a memory."
+    },
+    "/groups/{groupId}/memories/{memoryId}/reactions/{userId}": {
+      "schema": { "$ref": "#/entities/MemoryReaction" },
+      "description": "User reactions on a memory."
+    },
+    "/groups/{groupId}/secretCollections/{collectionId}": {
+      "schema": { "$ref": "#/entities/SecretCollection" },
+      "description": "Surprise collections hidden from the recipient until revealed."
+    },
+    "/groups/{groupId}/secretCollections/{collectionId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/SecretEntry" },
+      "description": "Messages and photos added to a secret collection."
+    },
+    "/groups/{groupId}/recaps/{recapId}": {
+      "schema": { "$ref": "#/entities/Recap" },
+      "description": "Saved and editable AI recaps and Friendship Wrapped stories."
+    },
+    "/groups/{groupId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/GroupIntegration" },
+      "description": "Private DNS, webhook, calendar, and backup configurations."
+    }
+  }
+}
